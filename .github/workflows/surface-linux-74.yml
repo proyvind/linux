@@ -1,0 +1,46 @@
+name: Surface Linux 7.4
+on:
+  push:
+    branches: [surface/linux-7.4]
+    paths:
+      - 'surface-ci/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: surface-kernel-7-4
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'proyvind/linux' && github.ref == 'refs/heads/surface/linux-7.4'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: surface-ci
+      - name: Reserve space on the disposable runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h .
+      - name: Build and test on Ubuntu 26.04
+        run: |
+          docker run --rm --volume "$PWD/surface-ci:/ci" --workdir /ci \
+            -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT ubuntu:26.04 bash build.sh
+      - name: Upload kernel and signed modules
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-surface-7.4-${{ github.run_id }}-${{ github.run_attempt }}
+          path: surface-ci/dist/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Diagnostic log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-log-${{ github.run_id }}-${{ github.run_attempt }}
+          path: surface-ci/*.log
+          retention-days: 3
+          if-no-files-found: ignore
