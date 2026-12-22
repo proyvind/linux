@@ -1,0 +1,41 @@
+Subject: [PATCH] ALSA: hda: Validate SoundWire master count before GENMASK
+
+A zero ACPI master count underflows the upper index passed to GENMASK.
+The existing bounds checks run too late to prevent an invalid shift.
+
+Defer constructing the legacy mask until count is valid. A zero
+manager list already fails the zero count check, so any remaining
+zero list denotes the legacy path.
+
+---
+--- a/sound/hda/core/intel-sdw-acpi.c
++++ b/sound/hda/core/intel-sdw-acpi.c
+@@ -57,7 +57,7 @@
+ {
+ 	struct acpi_device *adev = acpi_fetch_acpi_dev(info->handle);
+ 	struct fwnode_handle *fwnode;
+-	unsigned long list;
++	unsigned long list = 0;
+ 	unsigned int i;
+ 	u32 count;
+ 	u32 tmp;
+@@ -90,7 +90,6 @@
+ 				ret);
+ 			return ret;
+ 		}
+-		list = GENMASK(count - 1, 0);
+ 	} else {
+ 		list = tmp;
+ 		count = hweight32(list);
+@@ -107,6 +106,11 @@
+ 		dev_warn(&adev->dev, "No SoundWire links detected\n");
+ 		return -EINVAL;
+ 	}
++
++	/* Build the legacy master-count mask only after validating count. */
++	if (!list)
++		list = GENMASK(count - 1, 0);
++
+ 	dev_dbg(&adev->dev, "ACPI reports %d SDW Link devices\n", count);
+ 
+ 	info->count = count;

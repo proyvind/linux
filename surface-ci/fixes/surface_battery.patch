@@ -1,0 +1,57 @@
+Subject: [PATCH] power: supply: surface: Share timeouts among queued readers
+
+A cached property read may wait through all three SAM retries while
+holding the battery mutex. Let readers already queued on that mutex
+observe the same timeout rather than immediately repeating the stall.
+Do not cache failures for new readers or change event-driven updates.
+Invalidate the timestamp before a refresh can partially update state.
+
+---
+--- a/drivers/power/supply/surface_battery.c
++++ b/drivers/power/supply/surface_battery.c
+@@ -129,6 +129,7 @@
+ 
+ 	struct mutex lock;  /* Guards access to state data below. */
+ 	unsigned long timestamp;
++	u32 timeout_seq;
+ 
+ 	__le32 sta;
+ 	struct spwr_bix bix;
+@@ -216,6 +217,7 @@
+ 	if (cached && bat->timestamp && time_is_after_jiffies(cache_deadline))
+ 		return 0;
+ 
++	bat->timestamp = 0;
+ 	status = spwr_battery_load_sta(bat);
+ 	if (status)
+ 		return status;
+@@ -245,6 +247,7 @@
+ 
+ 	lockdep_assert_held(&bat->lock);
+ 
++	bat->timestamp = 0;
+ 	status = spwr_battery_load_sta(bat);
+ 	if (status)
+ 		return status;
+@@ -544,12 +547,21 @@
+ 				     union power_supply_propval *val)
+ {
+ 	struct spwr_battery_device *bat = power_supply_get_drvdata(psy);
++	u32 seq = READ_ONCE(bat->timeout_seq);
+ 	u32 value;
+ 	int status;
+ 
+ 	mutex_lock(&bat->lock);
+ 
++	/* A concurrent reader already exhausted the SAM retry budget. */
++	if (seq != bat->timeout_seq && !bat->timestamp) {
++		status = -ETIMEDOUT;
++		goto out;
++	}
++
+ 	status = spwr_battery_update_bst_unlocked(bat, true);
++	if (status == -ETIMEDOUT)
++		WRITE_ONCE(bat->timeout_seq, bat->timeout_seq + 1);
+ 	if (status)
+ 		goto out;
+ 

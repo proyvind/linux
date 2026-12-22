@@ -1,0 +1,33 @@
+Subject: [PATCH] ACPI: DPTF: Recognize Surface Laptop 3 battery info notifications
+
+Surface Laptop 3 firmware mirrors the SAM battery information event
+through _SAN._DSM function 4 to TPWR. The native battery driver already
+handles BIX. Do not map it to an unrelated power attribute or generate
+another controller transaction. Preserve unknown events elsewhere.
+
+---
+--- a/drivers/acpi/dptf/dptf_power.c
++++ b/drivers/acpi/dptf/dptf_power.c
+@@ -4,6 +4,7 @@
+  * Copyright (c) 2016, Intel Corporation.
+  */
+ 
++#include <linux/dmi.h>
+ #include <linux/kernel.h>
+ #include <linux/module.h>
+ #include <linux/acpi.h>
+@@ -155,6 +156,14 @@
+ 		attr = "no_load_voltage_mv";
+ 		break;
+ 	default:
++		/* _SAN._DSM function 4 mirrors the native SAM BIX event. */
++		if (event == 0x82 &&
++		    dmi_match(DMI_SYS_VENDOR, "Microsoft Corporation") &&
++		    dmi_match(DMI_PRODUCT_SKU, "Surface_Laptop_3_1867:1868") &&
++		    acpi_dev_hid_uid_match(ACPI_COMPANION(&pdev->dev), "INT3407", "TPWR")) {
++			dev_dbg(&pdev->dev, "Surface battery information changed\n");
++			return;
++		}
+ 		dev_err(&pdev->dev, "Unsupported event [0x%x]\n", event);
+ 		return;
+ 	}

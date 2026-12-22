@@ -1,0 +1,18 @@
+Subject: [PATCH] PCI/portdrv: Match DPC enumeration to probe prerequisites
+
+Avoid registering a DPC service that dpc_probe will always reject
+when the host owns AER but the root port lacks the AER capability.
+Retain the explicit dpc-native override.
+
+---
+--- a/drivers/pci/pcie/portdrv.c
++++ b/drivers/pci/pcie/portdrv.c
+@@ -264,7 +264,7 @@
+ 	 */
+ 	if (pci_find_ext_capability(dev, PCI_EXT_CAP_ID_DPC) &&
+ 	    pci_aer_available() &&
+-	    (pcie_ports_dpc_native || host->native_aer))
++	    (pcie_ports_dpc_native || pcie_aer_is_native(dev)))
+ 		services |= PCIE_PORT_SERVICE_DPC;
+ 
+ 	/* Enable bandwidth control if more than one speed is supported. */
