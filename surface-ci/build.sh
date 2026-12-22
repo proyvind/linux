@@ -10,7 +10,9 @@ rel=7.4.0-070401-surface1
 url=https://kernel.ubuntu.com/mainline/v7.4
 repo=https://git.launchpad.net/~ubuntu-kernel-test/ubuntu/+source/linux/+git/mainline-crack
 apt-get update -qq
-apt-get install -y --no-install-recommends ca-certificates git curl build-essential flex bison bc libelf-dev libssl-dev libdw-dev libcap-dev pahole zstd kmod python3 python3-dev pkg-config rsync cpio xz-utils patch openssl gcc-16 clang libclang-dev bindgen rustc rust-src
+apt-get install -y --no-install-recommends ca-certificates git curl build-essential flex bison bc libelf-dev libssl-dev libdw-dev libcap-dev pahole zstd kmod python3 python3-dev pkg-config rsync cpio xz-utils patch openssl gcc-16 clang libclang-dev bindgen rustc rust-src gawk rustfmt
+gawk --version
+rustfmt --version
 export CC=x86_64-linux-gnu-gcc-16
 "$CC" --version
 # The preliminary 16.0.1 snapshot in Resolute crashes during UBSAN instrumentation.
@@ -95,7 +97,7 @@ if (( jobs > 6 )); then jobs=6; fi
 # Compile the original failure site first, with the same config and flags.
 kmake -j"$jobs" drivers/firmware/cirrus/cs_dsp.o
 test -s ../out/drivers/firmware/cirrus/cs_dsp.o
-kmake -j"$jobs" bzImage modules > "$ci/compile.log" 2>&1 || { grep -m 35 -E "error:|Error [0-9]|fatal:|undefined reference|No space left" "$ci/compile.log" || true; tail -100 "$ci/compile.log"; exit 1; }
+kmake -j"$jobs" bzImage modules > "$ci/compile.log" 2>&1 || { grep -m 35 -E "error:|Error [0-9]|fatal:|undefined reference|No space left|not found" "$ci/compile.log" || true; tail -100 "$ci/compile.log"; exit 1; }
 test -s ../out/drivers/pci/pcie/portdrv.o
 stage=/build/pkg
 kmake -j"$jobs" INSTALL_MOD_PATH="$stage" INSTALL_MOD_STRIP=1 modules_install > "$ci/modules.log" 2>&1 || { tail -80 "$ci/modules.log"; exit 1; }
