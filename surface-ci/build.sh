@@ -110,6 +110,10 @@ depmod -b "$stage" "$rel"
 for n in surface_battery dptf_power snd_intel_sdw_acpi surface_aggregator surface_charger nvme dm_crypt i915 cs_dsp iwlwifi iwlmvm; do
  test -n "$(modinfo -b "$stage" -k "$rel" -F signer "$n")"
 done
+for n in iwlwifi iwlmvm; do
+ magic=$(modinfo -b "$stage" -k "$rel" -F vermagic "$n")
+ test "${magic%% *}" = "$rel"
+done
 install -Dm644 ../out/arch/x86/boot/bzImage "$stage/boot/vmlinuz-$rel"
 install -m644 ../out/.config "$stage/boot/config-$rel"
 install -m600 ../out/System.map "$stage/boot/System.map-$rel"
