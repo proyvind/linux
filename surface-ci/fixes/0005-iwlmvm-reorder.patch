@@ -1,0 +1,40 @@
+Subject: [PATCH] wifi: iwlwifi: mvm: allow vmalloc fallback for RX reorder storage
+
+The host-only RX BA allocation grows with the receive queue count and
+BA window. A high-order allocation can fail on a fragmented system.
+Keep zeroing and the existing RCU grace period, and allow noncontiguous
+backing pages for the reorder data. No DMA addresses use this storage.
+
+--- a/drivers/net/wireless/intel/iwlwifi/mvm/sta.c
++++ b/drivers/net/wireless/intel/iwlwifi/mvm/sta.c
+@@ -2915,10 +2915,10 @@
+ 		 * Allocate here so if allocation fails we can bail out early
+ 		 * before starting the BA session in the firmware
+ 		 */
+-		baid_data = kzalloc(sizeof(*baid_data) +
+-				    mvm->trans->info.num_rxqs *
+-				    reorder_buf_size,
+-				    GFP_KERNEL);
++		baid_data = kvzalloc(sizeof(*baid_data) +
++				     mvm->trans->info.num_rxqs *
++				     reorder_buf_size,
++				     GFP_KERNEL);
+ 		if (!baid_data)
+ 			return -ENOMEM;
+ 
+@@ -3000,13 +3000,13 @@
+ 		iwl_mvm_free_reorder(mvm, baid_data);
+ 		timer_shutdown_sync(&baid_data->session_timer);
+ 		RCU_INIT_POINTER(mvm->baid_map[baid], NULL);
+-		kfree_rcu(baid_data, rcu_head);
++		kvfree_rcu(baid_data, rcu_head);
+ 		IWL_DEBUG_HT(mvm, "BAID %d is free\n", baid);
+ 	}
+ 	return 0;
+ 
+ out_free:
+-	kfree(baid_data);
++	kvfree(baid_data);
+ 	return ret;
+ }
+ 

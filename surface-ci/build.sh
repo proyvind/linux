@@ -6,7 +6,7 @@ exec > >(tee "$ci/build.log") 2>&1
 rev=7a8d8a310ce3bd029a8ae08153578992ded64f47
 base=7.4.0-070400-generic
 version=7.4.0-070400.202612202132
-rel=7.4.0-070401-surface1
+rel=7.4.0-070402-surface2
 url=https://kernel.ubuntu.com/mainline/v7.4
 repo=https://git.launchpad.net/~ubuntu-kernel-test/ubuntu/+source/linux/+git/mainline-crack
 apt-get update -qq
@@ -63,7 +63,8 @@ for p in "$ci"/0001-soundwire.patch "$ci"/fixes/*.patch; do
  patch -p1 --batch --fuzz=0 <"$p"
 done
 git diff --check
-test "$(git diff --name-only|wc -l)" -eq 4
+test "$(git diff --name-only|wc -l)" -eq 5
+python3 "$ci/test-rx-ba.py"
 git diff > "$ci/dist/changes.diff"
 mkdir -p ../module ../pci/pcie
 cp sound/hda/core/intel-sdw-acpi.c ../module/
@@ -77,7 +78,7 @@ cat debian/revoked-certs/*-all.pem > debian/canonical-revoked-certs.pem
 for c in debian/canonical*.pem; do openssl crl2pkcs7 -nocrl -certfile "$c" -out /dev/null; done
 export KBUILD_BUILD_USER=surface-ci KBUILD_BUILD_HOST=github
 kmake(){ make O=/build/out CC="$CC" HOSTCC="$CC" LOCALVERSION= "$@"; }
-scripts/config --file ../out/.config --set-str LOCALVERSION '-070401-surface1' -d LOCALVERSION_AUTO -e MODULE_SIG_ALL -e MODULE_SIG_SHA512
+scripts/config --file ../out/.config --set-str LOCALVERSION '-070402-surface2' -d LOCALVERSION_AUTO -e MODULE_SIG_ALL -e MODULE_SIG_SHA512
 kmake rustavailable
 kmake olddefconfig
 test "$(kmake -s --no-print-directory kernelrelease|tail -1)" = "$rel"
@@ -95,6 +96,9 @@ df -h .
 jobs=$(nproc)
 if (( jobs > 6 )); then jobs=6; fi
 # Compile the original failure site first, with the same config and flags.
+grep -qx CONFIG_IWLMVM=m ../out/.config
+kmake -j"$jobs" drivers/net/wireless/intel/iwlwifi/mvm/sta.o
+test -s ../out/drivers/net/wireless/intel/iwlwifi/mvm/sta.o
 kmake -j"$jobs" drivers/firmware/cirrus/cs_dsp.o
 test -s ../out/drivers/firmware/cirrus/cs_dsp.o
 kmake -j"$jobs" bzImage modules > "$ci/compile.log" 2>&1 || { grep -m 35 -E "error:|Error [0-9]|fatal:|undefined reference|No space left|not found" "$ci/compile.log" || true; tail -100 "$ci/compile.log"; exit 1; }
@@ -103,7 +107,7 @@ stage=/build/pkg
 kmake -j"$jobs" INSTALL_MOD_PATH="$stage" INSTALL_MOD_STRIP=1 modules_install > "$ci/modules.log" 2>&1 || { tail -80 "$ci/modules.log"; exit 1; }
 rm -f "$stage/lib/modules/$rel/build" "$stage/lib/modules/$rel/source"
 depmod -b "$stage" "$rel"
-for n in surface_battery dptf_power snd_intel_sdw_acpi surface_aggregator surface_charger nvme dm_crypt i915 cs_dsp; do
+for n in surface_battery dptf_power snd_intel_sdw_acpi surface_aggregator surface_charger nvme dm_crypt i915 cs_dsp iwlwifi iwlmvm; do
  test -n "$(modinfo -b "$stage" -k "$rel" -F signer "$n")"
 done
 install -Dm644 ../out/arch/x86/boot/bzImage "$stage/boot/vmlinuz-$rel"
