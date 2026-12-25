@@ -18,7 +18,7 @@ class TestSurface8Matrix(unittest.TestCase):
 
     def test_probe_only_json(self):
         proc = subprocess.run(
-            [sys.executable, str(MATRIX_SCRIPT), "--src", str(REPO_ROOT), "--out", "/tmp/s8-probe-test", "--probe-only"],
+            [sys.executable, str(MATRIX_SCRIPT), "--src", str(REPO_ROOT), "--probe-only"],
             text=True,
             capture_output=True,
             check=True,

@@ -200,21 +200,24 @@ def run_variant(name, src_dir, out_dir, make_args, fragments, expected_flags, jo
 def main():
     parser = argparse.ArgumentParser(description="surface8 reproducible build matrix & toolchain verifier")
     parser.add_argument("--src", required=True, help="Path to surface8-experimental kernel tree")
-    parser.add_argument("--out", required=True, help="Path to separate surface8 build directory")
+    parser.add_argument("--out", required=False, help="Path to separate surface8 build directory")
     parser.add_argument("--jobs", type=int, default=4, help="Parallel make jobs")
     parser.add_argument("--probe-only", action="store_true", help="Only probe toolchain and report JSON")
     args = parser.parse_args()
 
     src_dir = Path(args.src).resolve()
-    out_dir = Path(args.out).resolve()
-    out_dir.mkdir(parents=True, exist_ok=True)
-
     env = sanitized_env()
     probe = probe_toolchain(env)
 
     if args.probe_only:
         print(json.dumps(probe, indent=2, sort_keys=True))
         return 0
+
+    if not args.out:
+        print("--out is required unless --probe-only is set", file=sys.stderr)
+        return 2
+    out_dir = Path(args.out).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     lock_path = out_dir / ".build.lock"
     with open(lock_path, "w", encoding="utf-8") as lock_fh:
