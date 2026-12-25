@@ -1,0 +1,69 @@
+What:		/sys/bus/serial/devices/<dev>/sam/firmware_version
+Date:		January 2021
+KernelVersion:	5.12
+Contact:	Maximilian Luz <luzmaximilian@gmail.com>
+Description:
+		(RO) Displays the Surface System Aggregator Module (SSAM)
+		firmware version as "<major>.<minor>.<patch>".
+
+What:		/sys/bus/serial/devices/<dev>/sam/controller_state
+Date:		December 2026
+KernelVersion:	7.4
+Contact:	platform-driver-x86@vger.kernel.org
+Description:
+		(RO) Displays the current in-kernel SSAM controller lifecycle
+		state (one of "uninitialized", "initialized", "started",
+		"stopped", "suspended", or "unknown").
+
+What:		/sys/bus/serial/devices/<dev>/sam/ssh_power_profile
+Date:		December 2026
+KernelVersion:	7.4
+Contact:	platform-driver-x86@vger.kernel.org
+Description:
+		(RO) Displays the ACPI-reported SSH power profile value.
+
+What:		/sys/bus/serial/devices/<dev>/sam/ssh_buffer_size
+Date:		December 2026
+KernelVersion:	7.4
+Contact:	platform-driver-x86@vger.kernel.org
+Description:
+		(RO) Displays the ACPI-reported SSH UART buffer size in bytes.
+
+What:		/sys/bus/serial/devices/<dev>/sam/screen_on_sleep_idle_timeout
+Date:		December 2026
+KernelVersion:	7.4
+Contact:	platform-driver-x86@vger.kernel.org
+Description:
+		(RO) Displays the ACPI-reported SAM UART screen-on sleep idle
+		timeout.
+
+What:		/sys/bus/serial/devices/<dev>/sam/screen_off_sleep_idle_timeout
+Date:		December 2026
+KernelVersion:	7.4
+Contact:	platform-driver-x86@vger.kernel.org
+Description:
+		(RO) Displays the ACPI-reported SAM UART screen-off sleep idle
+		timeout.
+
+What:		/sys/bus/serial/devices/<dev>/sam/d3_closes_handle
+Date:		December 2026
+KernelVersion:	7.4
+Contact:	platform-driver-x86@vger.kernel.org
+Description:
+		(RO) Displays "1" if the SAM EC closes the UART handle in D3,
+		or "0" otherwise.
+
+What:		/sys/bus/serial/devices/<dev>/sam/wakeup_irq
+Date:		December 2026
+KernelVersion:	7.4
+Contact:	platform-driver-x86@vger.kernel.org
+Description:
+		(RO) Displays the Linux IRQ number configured for SAM wakeup.
+
+What:		/sys/bus/serial/devices/<dev>/sam/wakeup_enabled
+Date:		December 2026
+KernelVersion:	7.4
+Contact:	platform-driver-x86@vger.kernel.org
+Description:
+		(RO) Displays "1" if SAM wakeup IRQ is currently enabled for
+		suspend, or "0" otherwise.
