@@ -4,6 +4,7 @@
  * Copyright (c) 2016, Intel Corporation.
  */
 
+#include <linux/dmi.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/acpi.h>
@@ -155,6 +156,14 @@ static void dptf_power_notify(acpi_handle handle, u32 event, void *data)
 		attr = "no_load_voltage_mv";
 		break;
 	default:
+		/* _SAN._DSM function 4 mirrors the native SAM BIX event. */
+		if (event == 0x82 &&
+		    dmi_match(DMI_SYS_VENDOR, "Microsoft Corporation") &&
+		    dmi_match(DMI_PRODUCT_SKU, "Surface_Laptop_3_1867:1868") &&
+		    acpi_dev_hid_uid_match(ACPI_COMPANION(&pdev->dev), "INT3407", "TPWR")) {
+			dev_dbg(&pdev->dev, "Surface battery information changed\n");
+			return;
+		}
 		dev_err(&pdev->dev, "Unsupported event [0x%x]\n", event);
 		return;
 	}
