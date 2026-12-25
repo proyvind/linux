@@ -57,7 +57,7 @@ sdw_intel_scan_controller(struct sdw_intel_acpi_info *info)
 {
 	struct acpi_device *adev = acpi_fetch_acpi_dev(info->handle);
 	struct fwnode_handle *fwnode;
-	unsigned long list;
+	unsigned long list = 0;
 	unsigned int i;
 	u32 count;
 	u32 tmp;
@@ -90,7 +90,6 @@ sdw_intel_scan_controller(struct sdw_intel_acpi_info *info)
 				ret);
 			return ret;
 		}
-		list = GENMASK(count - 1, 0);
 	} else {
 		list = tmp;
 		count = hweight32(list);
@@ -107,6 +106,11 @@ sdw_intel_scan_controller(struct sdw_intel_acpi_info *info)
 		dev_warn(&adev->dev, "No SoundWire links detected\n");
 		return -EINVAL;
 	}
+
+	/* Build the legacy master-count mask only after validating count. */
+	if (!list)
+		list = GENMASK(count - 1, 0);
+
 	dev_dbg(&adev->dev, "ACPI reports %d SDW Link devices\n", count);
 
 	info->count = count;
