@@ -291,8 +291,109 @@ static ssize_t firmware_version_show(struct device *dev,
 }
 static DEVICE_ATTR_RO(firmware_version);
 
+static const char *ssam_controller_state_name(enum ssam_controller_state state)
+{
+	switch (state) {
+	case SSAM_CONTROLLER_UNINITIALIZED:
+		return "uninitialized";
+	case SSAM_CONTROLLER_INITIALIZED:
+		return "initialized";
+	case SSAM_CONTROLLER_STARTED:
+		return "started";
+	case SSAM_CONTROLLER_STOPPED:
+		return "stopped";
+	case SSAM_CONTROLLER_SUSPENDED:
+		return "suspended";
+	default:
+		return "unknown";
+	}
+}
+
+static ssize_t controller_state_show(struct device *dev,
+				     struct device_attribute *attr, char *buf)
+{
+	struct ssam_controller *ctrl = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%s\n",
+			ssam_controller_state_name(READ_ONCE(ctrl->state)));
+}
+static DEVICE_ATTR_RO(controller_state);
+
+static ssize_t ssh_power_profile_show(struct device *dev,
+				      struct device_attribute *attr, char *buf)
+{
+	struct ssam_controller *ctrl = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%u\n", ctrl->caps.ssh_power_profile);
+}
+static DEVICE_ATTR_RO(ssh_power_profile);
+
+static ssize_t ssh_buffer_size_show(struct device *dev,
+				    struct device_attribute *attr, char *buf)
+{
+	struct ssam_controller *ctrl = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%u\n", ctrl->caps.ssh_buffer_size);
+}
+static DEVICE_ATTR_RO(ssh_buffer_size);
+
+static ssize_t screen_on_sleep_idle_timeout_show(struct device *dev,
+						 struct device_attribute *attr,
+						 char *buf)
+{
+	struct ssam_controller *ctrl = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%u\n", ctrl->caps.screen_on_sleep_idle_timeout);
+}
+static DEVICE_ATTR_RO(screen_on_sleep_idle_timeout);
+
+static ssize_t screen_off_sleep_idle_timeout_show(struct device *dev,
+						  struct device_attribute *attr,
+						  char *buf)
+{
+	struct ssam_controller *ctrl = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%u\n", ctrl->caps.screen_off_sleep_idle_timeout);
+}
+static DEVICE_ATTR_RO(screen_off_sleep_idle_timeout);
+
+static ssize_t d3_closes_handle_show(struct device *dev,
+				     struct device_attribute *attr, char *buf)
+{
+	struct ssam_controller *ctrl = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%u\n", ctrl->caps.d3_closes_handle ? 1 : 0);
+}
+static DEVICE_ATTR_RO(d3_closes_handle);
+
+static ssize_t wakeup_irq_show(struct device *dev,
+			       struct device_attribute *attr, char *buf)
+{
+	struct ssam_controller *ctrl = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%d\n", ctrl->irq.num);
+}
+static DEVICE_ATTR_RO(wakeup_irq);
+
+static ssize_t wakeup_enabled_show(struct device *dev,
+				   struct device_attribute *attr, char *buf)
+{
+	struct ssam_controller *ctrl = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%u\n", READ_ONCE(ctrl->irq.wakeup_enabled) ? 1 : 0);
+}
+static DEVICE_ATTR_RO(wakeup_enabled);
+
 static struct attribute *ssam_sam_attrs[] = {
 	&dev_attr_firmware_version.attr,
+	&dev_attr_controller_state.attr,
+	&dev_attr_ssh_power_profile.attr,
+	&dev_attr_ssh_buffer_size.attr,
+	&dev_attr_screen_on_sleep_idle_timeout.attr,
+	&dev_attr_screen_off_sleep_idle_timeout.attr,
+	&dev_attr_d3_closes_handle.attr,
+	&dev_attr_wakeup_irq.attr,
+	&dev_attr_wakeup_enabled.attr,
 	NULL
 };
 
