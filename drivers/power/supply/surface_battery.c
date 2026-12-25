@@ -129,6 +129,7 @@ struct spwr_battery_device {
 
 	struct mutex lock;  /* Guards access to state data below. */
 	unsigned long timestamp;
+	u32 timeout_seq;
 
 	__le32 sta;
 	struct spwr_bix bix;
@@ -216,6 +217,7 @@ static int spwr_battery_update_bst_unlocked(struct spwr_battery_device *bat, boo
 	if (cached && bat->timestamp && time_is_after_jiffies(cache_deadline))
 		return 0;
 
+	bat->timestamp = 0;
 	status = spwr_battery_load_sta(bat);
 	if (status)
 		return status;
@@ -245,6 +247,7 @@ static int spwr_battery_update_bix_unlocked(struct spwr_battery_device *bat)
 
 	lockdep_assert_held(&bat->lock);
 
+	bat->timestamp = 0;
 	status = spwr_battery_load_sta(bat);
 	if (status)
 		return status;
@@ -544,12 +547,21 @@ static int spwr_battery_get_property(struct power_supply *psy, enum power_supply
 				     union power_supply_propval *val)
 {
 	struct spwr_battery_device *bat = power_supply_get_drvdata(psy);
+	u32 seq = READ_ONCE(bat->timeout_seq);
 	u32 value;
 	int status;
 
 	mutex_lock(&bat->lock);
 
+	/* A concurrent reader already exhausted the SAM retry budget. */
+	if (seq != bat->timeout_seq && !bat->timestamp) {
+		status = -ETIMEDOUT;
+		goto out;
+	}
+
 	status = spwr_battery_update_bst_unlocked(bat, true);
+	if (status == -ETIMEDOUT)
+		WRITE_ONCE(bat->timeout_seq, bat->timeout_seq + 1);
 	if (status)
 		goto out;
 
