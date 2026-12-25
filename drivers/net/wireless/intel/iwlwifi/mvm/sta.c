@@ -2915,10 +2915,10 @@ int iwl_mvm_sta_rx_agg(struct iwl_mvm *mvm, struct ieee80211_sta *sta,
 		 * Allocate here so if allocation fails we can bail out early
 		 * before starting the BA session in the firmware
 		 */
-		baid_data = kzalloc(sizeof(*baid_data) +
-				    mvm->trans->info.num_rxqs *
-				    reorder_buf_size,
-				    GFP_KERNEL);
+		baid_data = kvzalloc(sizeof(*baid_data) +
+				     mvm->trans->info.num_rxqs *
+				     reorder_buf_size,
+				     GFP_KERNEL);
 		if (!baid_data)
 			return -ENOMEM;
 
@@ -3000,13 +3000,13 @@ int iwl_mvm_sta_rx_agg(struct iwl_mvm *mvm, struct ieee80211_sta *sta,
 		iwl_mvm_free_reorder(mvm, baid_data);
 		timer_shutdown_sync(&baid_data->session_timer);
 		RCU_INIT_POINTER(mvm->baid_map[baid], NULL);
-		kfree_rcu(baid_data, rcu_head);
+		kvfree_rcu(baid_data, rcu_head);
 		IWL_DEBUG_HT(mvm, "BAID %d is free\n", baid);
 	}
 	return 0;
 
 out_free:
-	kfree(baid_data);
+	kvfree(baid_data);
 	return ret;
 }
 
