@@ -207,6 +207,16 @@ config ZSTD_COMPRESS
 	select ZSTD_COMMON
 	tristate
 
+config ZSTD_X86_SIMD
+	bool "Experimental x86 SIMD long matches for Zstd"
+	depends on X86_64 && ARCH_HAS_KERNEL_FPU_SUPPORT && ZSTD_COMPRESS && !UML
+	help
+	  Use AVX2 or AVX-512BW for long byte comparisons in the fast
+	  and double-fast Zstd matchers. Requires usable kernel FPU
+	  state and falls back to scalar matching in other contexts.
+	  Disable at runtime with zstd_compress.match_simd=0.
+	  If unsure, say N.
+
 config ZSTD_DECOMPRESS
 	select ZSTD_COMMON
 	tristate

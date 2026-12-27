@@ -226,6 +226,31 @@ size_t zstd_cctx_workspace_bound_with_ext_seq_prod(const zstd_compression_parame
 zstd_cctx *zstd_init_cctx(void *workspace, size_t workspace_size);
 
 /**
+ * zstd_prepare_cctx() - configure a context for repeated one-shot frames
+ * @cctx: Context exclusively owned by the caller.
+ * @parameters: Compression settings to copy into the context.
+ *
+ * Clears prior dictionary and session state. Prepare again after changing
+ * parameters or using the context with a different compression API.
+ * Return: Zero or an error code checked with zstd_is_error().
+ */
+size_t zstd_prepare_cctx(zstd_cctx *cctx, const zstd_parameters *parameters);
+
+/**
+ * zstd_compress_prepared_cctx() - compress an independent frame
+ * @cctx: Context previously configured by zstd_prepare_cctx().
+ * @dst: Output buffer.
+ * @dst_capacity: Capacity of the output buffer.
+ * @src: Input buffer.
+ * @src_size: Exact uncompressed length of this frame.
+ *
+ * Each call resets the session, including after a failed compression.
+ * Return: Compressed size or an error code checked with zstd_is_error().
+ */
+size_t zstd_compress_prepared_cctx(zstd_cctx *cctx, void *dst,
+				  size_t dst_capacity, const void *src, size_t src_size);
+
+/**
  * zstd_compress_cctx() - compress src into dst with the initialized parameters
  * @cctx:         The context. Must have been initialized with zstd_init_cctx().
  * @dst:          The buffer to compress src into.

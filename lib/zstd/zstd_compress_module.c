@@ -186,6 +186,20 @@ size_t zstd_free_cdict(zstd_cdict *cdict)
 }
 EXPORT_SYMBOL(zstd_free_cdict);
 
+size_t zstd_prepare_cctx(zstd_cctx *cctx, const zstd_parameters *parameters)
+{
+	return zstd_cctx_init(cctx, parameters, ZSTD_CONTENTSIZE_UNKNOWN);
+}
+EXPORT_SYMBOL(zstd_prepare_cctx);
+
+size_t zstd_compress_prepared_cctx(zstd_cctx *cctx, void *dst,
+				  size_t dst_capacity, const void *src, size_t src_size)
+{
+	/* ZSTD_compress2 resets only the session and pledges this frame's size. */
+	return ZSTD_compress2(cctx, dst, dst_capacity, src, src_size);
+}
+EXPORT_SYMBOL(zstd_compress_prepared_cctx);
+
 size_t zstd_compress_cctx(zstd_cctx *cctx, void *dst, size_t dst_capacity,
 	const void *src, size_t src_size, const zstd_parameters *parameters)
 {

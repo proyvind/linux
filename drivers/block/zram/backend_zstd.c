@@ -125,7 +125,7 @@ static void zstd_destroy(struct zcomp_ctx *ctx)
 static int zstd_create(struct zcomp_params *params, struct zcomp_ctx *ctx)
 {
 	struct zstd_ctx *zctx;
-	zstd_parameters prm;
+	struct zstd_params *zp = params->drv_data;
 	size_t sz;
 
 	zctx = kzalloc_obj(*zctx);
@@ -134,14 +134,16 @@ static int zstd_create(struct zcomp_params *params, struct zcomp_ctx *ctx)
 
 	ctx->context = zctx;
 	if (params->dict_sz == 0) {
-		prm = zstd_get_params(params->level, PAGE_SIZE);
-		sz = zstd_cctx_workspace_bound(&prm.cParams);
+		sz = zstd_cctx_workspace_bound(&zp->cprm.cParams);
 		zctx->cctx_mem = vzalloc(sz);
 		if (!zctx->cctx_mem)
 			goto error;
 
 		zctx->cctx = zstd_init_cctx(zctx->cctx_mem, sz);
 		if (!zctx->cctx)
+			goto error;
+
+		if (zstd_is_error(zstd_prepare_cctx(zctx->cctx, &zp->cprm)))
 			goto error;
 
 		sz = zstd_dctx_workspace_bound();
@@ -153,8 +155,6 @@ static int zstd_create(struct zcomp_params *params, struct zcomp_ctx *ctx)
 		if (!zctx->dctx)
 			goto error;
 	} else {
-		struct zstd_params *zp = params->drv_data;
-
 		zctx->cctx = zstd_create_cctx_advanced(zp->custom_mem);
 		if (!zctx->cctx)
 			goto error;
@@ -179,8 +179,8 @@ static int zstd_compress(struct zcomp_params *params, struct zcomp_ctx *ctx,
 	size_t ret;
 
 	if (params->dict_sz == 0)
-		ret = zstd_compress_cctx(zctx->cctx, req->dst, req->dst_len,
-					 req->src, req->src_len, &zp->cprm);
+		ret = zstd_compress_prepared_cctx(zctx->cctx, req->dst, req->dst_len,
+						  req->src, req->src_len);
 	else
 		ret = zstd_compress_using_cdict(zctx->cctx, req->dst,
 						req->dst_len, req->src,

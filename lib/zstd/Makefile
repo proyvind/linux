@@ -28,6 +28,8 @@ zstd_compress-y := \
 		compress/zstd_opt.o \
 		compress/zstd_preSplit.o \
 
+zstd_compress-$(CONFIG_ZSTD_X86_SIMD) += compress/zstd_match_x86.o compress/zstd_match_asm.o
+
 zstd_decompress-y := \
 		zstd_decompress_module.o \
 		decompress/huf_decompress.o \

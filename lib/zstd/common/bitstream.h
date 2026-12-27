@@ -156,7 +156,12 @@ MEM_STATIC size_t BIT_initCStream(BIT_CStream_t* bitC,
 FORCE_INLINE_TEMPLATE BitContainerType BIT_getLowerBits(BitContainerType bitContainer, U32 const nbBits)
 {
     assert(nbBits < BIT_MASK_SIZE);
+#if defined(__x86_64__) && defined(__BMI2__)
+	/* nbBits is in [0, 31]. Let the compiler use BZHI instead of a table load. */
+	return bitContainer & (((BitContainerType)1 << nbBits) - 1);
+#else
     return bitContainer & BIT_mask[nbBits];
+#endif
 }
 
 /*! BIT_addBits() :
