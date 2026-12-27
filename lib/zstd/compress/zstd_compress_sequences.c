@@ -23,6 +23,22 @@
 static FSE_CTable zstd_ll[FSE_CTABLE_SIZE_U32(LL_DEFAULTNORMLOG, MaxLL)] __ro_after_init;
 static FSE_CTable zstd_ml[FSE_CTABLE_SIZE_U32(ML_DEFAULTNORMLOG, MaxML)] __ro_after_init;
 static FSE_CTable zstd_of[FSE_CTABLE_SIZE_U32(OF_DEFAULTNORMLOG, DefaultMaxOff)] __ro_after_init;
+static BYTE zstd_ll_init[MaxLL + 1] __ro_after_init;
+static BYTE zstd_ml_init[MaxML + 1] __ro_after_init;
+static BYTE zstd_of_init[DefaultMaxOff + 1] __ro_after_init;
+
+static void __init zstd_init_states(BYTE *bits, const FSE_CTable *table, U32 max)
+{
+	U32 i;
+
+	for (i = 0; i <= max; i++) {
+		FSE_CState_t state;
+
+		FSE_initCState2(&state, table, i);
+		bits[i] = state.value & ((1U << state.stateLog) - 1);
+	}
+}
+
 static bool zstd_tables_ready __ro_after_init;
 
 static int __init zstd_init_basic_tables(void)
@@ -36,6 +52,10 @@ static int __init zstd_init_basic_tables(void)
 	    FSE_isError(FSE_buildCTable_wksp(zstd_of, OF_defaultNorm, DefaultMaxOff,
 					     OF_DEFAULTNORMLOG, wksp, sizeof(wksp))))
 		return 0;
+
+	zstd_init_states(zstd_ll_init, zstd_ll, MaxLL);
+	zstd_init_states(zstd_ml_init, zstd_ml, MaxML);
+	zstd_init_states(zstd_of_init, zstd_of, DefaultMaxOff);
 
 	/* Publish all three tables together to concurrent early boot callers. */
 	smp_store_release(&zstd_tables_ready, true);
@@ -65,6 +85,33 @@ bool ZSTD_setBasicTables(ZSTD_fseCTables_t *next)
 	next->offcode_repeatMode = FSE_repeat_none;
 	next->matchlength_repeatMode = FSE_repeat_none;
 	return true;
+}
+
+/*
+ * A single sequence has no FSE transitions. Append the three initial
+ * states and stop bit after the extra bits in one little-endian word.
+ * Return zero for the ordinary encoder if that word would overflow.
+ */
+size_t ZSTD_packSingle(BYTE *dst, const SeqDef *seq, U32 ll, U32 ml, U32 of)
+{
+	const U32 lb = LL_bits[ll], mb = ML_bits[ml];
+	const U32 extra = lb + mb + of;
+	const U32 states = ML_DEFAULTNORMLOG + OF_DEFAULTNORMLOG + LL_DEFAULTNORMLOG;
+	U64 word;
+	U32 tail;
+
+	if (extra + states >= 64 || !smp_load_acquire(&zstd_tables_ready))
+		return 0;
+
+	tail = zstd_ml_init[ml] | ((U32)zstd_of_init[of] << ML_DEFAULTNORMLOG) |
+	       ((U32)zstd_ll_init[ll] << (ML_DEFAULTNORMLOG + OF_DEFAULTNORMLOG)) |
+	       (1U << states);
+	word = seq->litLength & ((1U << lb) - 1);
+	word |= (U64)(seq->mlBase & ((1U << mb) - 1)) << lb;
+	word |= (U64)(seq->offBase & ((1U << of) - 1)) << (lb + mb);
+	word |= (U64)tail << extra;
+	MEM_writeLE64(dst, word);
+	return (extra + states) / 8 + 1;
 }
 
 static bool zstd_copy_basic_table(FSE_CTable *dst, size_t capacity,

@@ -21,6 +21,8 @@ typedef enum {
     ZSTD_defaultAllowed = 1
 } ZSTD_DefaultPolicy_e;
 
+size_t ZSTD_packSingle(BYTE *dst, const SeqDef *seq, U32 ll, U32 ml, U32 of);
+
 bool ZSTD_setBasicTables(ZSTD_fseCTables_t *next);
 
 SymbolEncodingType_e

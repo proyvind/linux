@@ -2897,6 +2897,14 @@ ZSTD_entropyCompressSeqStore_internal(
         lastCountSize = stats.lastCountSize;
         op += stats.size;
         longOffsets = stats.longOffsets;
+	if (MEM_64bits() && nbSeq == 1 && *seqHead == 0 &&
+	    ofCodeTable[0] <= DefaultMaxOff && oend - op >= 16) {
+		size_t packed = ZSTD_packSingle(op, sequences, llCodeTable[0],
+					       mlCodeTable[0], ofCodeTable[0]);
+
+		if (packed)
+			return (size_t)(op - ostart) + packed;
+	}
     }
 
     {   size_t const bitstreamSize = ZSTD_encodeSequences(
