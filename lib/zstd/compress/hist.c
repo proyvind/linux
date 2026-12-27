@@ -48,6 +48,25 @@ unsigned HIST_count_simple(unsigned* count, unsigned* maxSymbolValuePtr,
     ZSTD_memset(count, 0, (maxSymbolValue+1) * sizeof(*count));
     if (srcSize==0) { *maxSymbolValuePtr = 0; return 0; }
 
+	/* Tiny sequence streams need no second pass over the alphabet. */
+	if (srcSize <= 8) {
+		unsigned int last = 0;
+
+		while (ip < end) {
+			unsigned int sym = *ip++;
+			unsigned int freq;
+
+			assert(sym <= maxSymbolValue);
+			freq = ++count[sym];
+			if (sym > last)
+				last = sym;
+			if (freq > largestCount)
+				largestCount = freq;
+		}
+		*maxSymbolValuePtr = last;
+		return largestCount;
+	}
+
     while (ip<end) {
         assert(*ip <= maxSymbolValue);
         count[*ip++]++;

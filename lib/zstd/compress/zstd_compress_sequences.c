@@ -12,7 +12,67 @@
  /*-*************************************
  *  Dependencies
  ***************************************/
+#include <linux/module.h>
 #include "zstd_compress_sequences.h"
+
+/*
+ * A set_basic table is a pure function of the format's fixed distribution.
+ * Keep native-endian tables shared and immutable after init. Earlier callers
+ * and unknown distributions still use the ordinary per-block builder.
+ */
+static FSE_CTable zstd_ll[FSE_CTABLE_SIZE_U32(LL_DEFAULTNORMLOG, MaxLL)] __ro_after_init;
+static FSE_CTable zstd_ml[FSE_CTABLE_SIZE_U32(ML_DEFAULTNORMLOG, MaxML)] __ro_after_init;
+static FSE_CTable zstd_of[FSE_CTABLE_SIZE_U32(OF_DEFAULTNORMLOG, DefaultMaxOff)] __ro_after_init;
+static bool zstd_tables_ready __ro_after_init;
+
+static int __init zstd_init_basic_tables(void)
+{
+	unsigned int wksp[FSE_BUILD_CTABLE_WORKSPACE_SIZE_U32(MaxML, ML_DEFAULTNORMLOG)];
+
+	if (FSE_isError(FSE_buildCTable_wksp(zstd_ll, LL_defaultNorm, MaxLL,
+					     LL_DEFAULTNORMLOG, wksp, sizeof(wksp))) ||
+	    FSE_isError(FSE_buildCTable_wksp(zstd_ml, ML_defaultNorm, MaxML,
+					     ML_DEFAULTNORMLOG, wksp, sizeof(wksp))) ||
+	    FSE_isError(FSE_buildCTable_wksp(zstd_of, OF_defaultNorm, DefaultMaxOff,
+					     OF_DEFAULTNORMLOG, wksp, sizeof(wksp))))
+		return 0;
+
+	/* Publish all three tables together to concurrent early boot callers. */
+	smp_store_release(&zstd_tables_ready, true);
+	return 0;
+}
+subsys_initcall(zstd_init_basic_tables);
+
+#ifdef MODULE
+/* No dynamic storage to release. Preserve module unload support. */
+static void __exit zstd_exit_basic_tables(void)
+{
+}
+module_exit(zstd_exit_basic_tables);
+#endif
+
+static bool zstd_copy_basic_table(FSE_CTable *dst, size_t capacity,
+				  const S16 *norm, U32 log, U32 max)
+{
+	/* Pair with the release in zstd_init_basic_tables() before copying. */
+	if (!smp_load_acquire(&zstd_tables_ready))
+		return false;
+
+	if (max == MaxLL && log == LL_DEFAULTNORMLOG && capacity >= sizeof(zstd_ll) &&
+	    !memcmp(norm, LL_defaultNorm, sizeof(LL_defaultNorm)))
+		ZSTD_memcpy(dst, zstd_ll, sizeof(zstd_ll));
+	else if (max == MaxML && log == ML_DEFAULTNORMLOG && capacity >= sizeof(zstd_ml) &&
+		 !memcmp(norm, ML_defaultNorm, sizeof(ML_defaultNorm)))
+		ZSTD_memcpy(dst, zstd_ml, sizeof(zstd_ml));
+	else if (max == DefaultMaxOff && log == OF_DEFAULTNORMLOG && capacity >= sizeof(zstd_of) &&
+		 !memcmp(norm, OF_defaultNorm, sizeof(OF_defaultNorm)))
+		ZSTD_memcpy(dst, zstd_of, sizeof(zstd_of));
+	else
+		return false;
+
+	return true;
+}
+
 
 /*
  * -log2(x / 256) lookup table for x in [0, 256).
@@ -263,6 +323,9 @@ ZSTD_buildCTable(void* dst, size_t dstCapacity,
         ZSTD_memcpy(nextCTable, prevCTable, prevCTableSize);
         return 0;
     case set_basic:
+	if (zstd_copy_basic_table(nextCTable, prevCTableSize, defaultNorm,
+				  defaultNormLog, defaultMax))
+		return 0;
         FORWARD_IF_ERROR(FSE_buildCTable_wksp(nextCTable, defaultNorm, defaultMax, defaultNormLog, entropyWorkspace, entropyWorkspaceSize), "");  /* note : could be pre-calculated */
         return 0;
     case set_compressed: {

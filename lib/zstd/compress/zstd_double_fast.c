@@ -572,6 +572,12 @@ size_t ZSTD_compressBlock_doubleFast(
         void const* src, size_t srcSize)
 {
     const U32 mls = ms->cParams.minMatch;
+	/* Let the compiler fold both hash shifts for a single level-3 page. */
+	if (srcSize == 4096 && mls == 4 && ms->cParams.hashLog == 13 &&
+	    ms->cParams.chainLog == 12 && ms->cParams.windowLog == 12)
+		return ZSTD_compressBlock_doubleFast_noDict_generic(ms, seqStore, rep,
+								    src, 4096, 4);
+
     switch(mls)
     {
     default: /* includes case 3 */
