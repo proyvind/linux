@@ -104,9 +104,9 @@ void ZSTD_fillDoubleHashTable(ZSTD_MatchState_t* ms,
 
 FORCE_INLINE_TEMPLATE
 ZSTD_ALLOW_POINTER_OVERFLOW_ATTR
-size_t ZSTD_compressBlock_doubleFast_noDict_generic(
-        ZSTD_MatchState_t* ms, SeqStore_t* seqStore, U32 rep[ZSTD_REP_NUM],
-        void const* src, size_t srcSize, U32 const mls /* template */)
+size_t ZSTD_compressBlock_doubleFast_noDict_impl(
+	ZSTD_MatchState_t *ms, SeqStore_t *seqStore, U32 rep[ZSTD_REP_NUM],
+	const void *src, size_t srcSize, U32 mls, int use_simd)
 {
     ZSTD_compressionParameters const* cParams = &ms->cParams;
     U32* const hashLong = ms->hashTable;
@@ -190,7 +190,7 @@ size_t ZSTD_compressBlock_doubleFast_noDict_generic(
 
             /* check noDict repcode */
             if ((offset_1 > 0) & (MEM_read32(ip+1-offset_1) == MEM_read32(ip+1))) {
-		mLength = ZSTD_countFast(ip+1+4, ip+1+4-offset_1, iend) + 4;
+		mLength = ZSTD_countSelected(ip+1+4, ip+1+4-offset_1, iend, use_simd) + 4;
                 ip++;
                 ZSTD_storeSeq(seqStore, (size_t)(ip-anchor), anchor, iend, REPCODE1_TO_OFFBASE, mLength);
                 goto _match_stored;
@@ -206,7 +206,7 @@ size_t ZSTD_compressBlock_doubleFast_noDict_generic(
 
                 /* check prefix long match */
                 if (MEM_read64(matchl0_safe) == MEM_read64(ip) && matchl0_safe == matchl0) {
-		    mLength = ZSTD_countFast(ip+8, matchl0+8, iend) + 8;
+		    mLength = ZSTD_countSelected(ip+8, matchl0+8, iend, use_simd) + 8;
                     offset = (U32)(ip-matchl0);
                     while (((ip>anchor) & (matchl0>prefixLowest)) && (ip[-1] == matchl0[-1])) { ip--; matchl0--; mLength++; } /* catch up */
                     goto _match_found;
@@ -255,12 +255,12 @@ _cleanup:
 _search_next_long:
 
         /* short match found: let's check for a longer one */
-	mLength = ZSTD_countFast(ip+4, matchs0+4, iend) + 4;
+	mLength = ZSTD_countSelected(ip+4, matchs0+4, iend, use_simd) + 4;
         offset = (U32)(ip - matchs0);
 
         /* check long match at +1 position */
         if ((idxl1 > prefixLowestIndex) && (MEM_read64(matchl1) == MEM_read64(ip1))) {
-	    size_t const l1len = ZSTD_countFast(ip1+8, matchl1+8, iend) + 8;
+	    size_t const l1len = ZSTD_countSelected(ip1+8, matchl1+8, iend, use_simd) + 8;
             if (l1len > mLength) {
                 /* use the long match instead */
                 ip = ip1;
@@ -311,7 +311,7 @@ _match_stored:
                  && ( (offset_2>0)
                     & (MEM_read32(ip) == MEM_read32(ip - offset_2)) )) {
                 /* store sequence */
-		size_t const rLength = ZSTD_countFast(ip+4, ip+4-offset_2, iend) + 4;
+		size_t const rLength = ZSTD_countSelected(ip+4, ip+4-offset_2, iend, use_simd) + 4;
                 U32 const tmpOff = offset_2; offset_2 = offset_1; offset_1 = tmpOff;  /* swap offset_2 <=> offset_1 */
                 hashSmall[ZSTD_hashPtr(ip, hBitsS, mls)] = (U32)(ip-base);
                 hashLong[ZSTD_hashPtr(ip, hBitsL, 8)] = (U32)(ip-base);
@@ -548,6 +548,14 @@ _match_stored:
     return (size_t)(iend - anchor);
 }
 
+FORCE_INLINE_TEMPLATE
+size_t ZSTD_compressBlock_doubleFast_noDict_generic(
+	ZSTD_MatchState_t *ms, SeqStore_t *seqStore, U32 rep[ZSTD_REP_NUM],
+	const void *src, size_t srcSize, U32 mls)
+{
+	return ZSTD_compressBlock_doubleFast_noDict_impl(ms, seqStore, rep, src, srcSize, mls, 0);
+}
+
 #define ZSTD_GEN_DFAST_FN(dictMode, mls)                                                                 \
     static size_t ZSTD_compressBlock_doubleFast_##dictMode##_##mls(                                      \
             ZSTD_MatchState_t* ms, SeqStore_t* seqStore, U32 rep[ZSTD_REP_NUM],                          \
@@ -574,9 +582,15 @@ size_t ZSTD_compressBlock_doubleFast(
     const U32 mls = ms->cParams.minMatch;
 	/* Let the compiler fold both hash shifts for a single level-3 page. */
 	if (srcSize == 4096 && mls == 4 && ms->cParams.hashLog == 13 &&
-	    ms->cParams.chainLog == 12 && ms->cParams.windowLog == 12)
-		return ZSTD_compressBlock_doubleFast_noDict_generic(ms, seqStore, rep,
-								    src, 4096, 4);
+	    ms->cParams.chainLog == 12 && ms->cParams.windowLog == 12) {
+#ifdef CONFIG_ZSTD_X86_SIMD
+		if (READ_ONCE(zstd_match_simd))
+			return ZSTD_compressBlock_doubleFast_noDict_impl(ms, seqStore, rep,
+									 src, 4096, 4, 1);
+#endif
+		return ZSTD_compressBlock_doubleFast_noDict_impl(ms, seqStore, rep,
+								 src, 4096, 4, 0);
+	}
 
     switch(mls)
     {

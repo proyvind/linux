@@ -3,6 +3,7 @@
 #define ZSTD_MATCH_SIMD_H
 
 #ifdef CONFIG_ZSTD_X86_SIMD
+extern bool zstd_match_simd;
 size_t zstd_match_avx2(const u8 *a, const u8 *b, size_t n);
 size_t zstd_match_avx512(const u8 *a, const u8 *b, size_t n);
 
@@ -57,4 +58,7 @@ FORCE_INLINE_TEMPLATE size_t ZSTD_countFast(const u8 *a, const u8 *b, const u8 *
 #else
 #define ZSTD_countFast ZSTD_count
 #endif
+/* use_simd is a template constant. The scalar loop has no per-match gate. */
+#define ZSTD_countSelected(a, b, end, use_simd) \
+	((use_simd) ? ZSTD_countFast((a), (b), (end)) : ZSTD_count((a), (b), (end)))
 #endif

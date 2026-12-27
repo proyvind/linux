@@ -21,6 +21,8 @@ typedef enum {
     ZSTD_defaultAllowed = 1
 } ZSTD_DefaultPolicy_e;
 
+bool ZSTD_setBasicTables(ZSTD_fseCTables_t *next);
+
 SymbolEncodingType_e
 ZSTD_selectEncodingType(
         FSE_repeat* repeatMode, unsigned const* count, unsigned const max,

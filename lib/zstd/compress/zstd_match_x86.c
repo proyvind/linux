@@ -5,8 +5,8 @@
 #include <asm/simd.h>
 #include "zstd_match_simd.h"
 
-static bool match_simd = true;
-module_param_named(match_simd, match_simd, bool, 0644);
+bool zstd_match_simd = true;
+module_param_named(match_simd, zstd_match_simd, bool, 0644);
 MODULE_PARM_DESC(match_simd, "Enable bounded x86 vector matching for long Zstd matches");
 
 size_t zstd_match_x86(const u8 *a, const u8 *b, size_t n)
@@ -15,7 +15,7 @@ size_t zstd_match_x86(const u8 *a, const u8 *b, size_t n)
 	size_t count;
 	bool wide;
 
-	if (!READ_ONCE(match_simd) || !n || n > 4096 || (n & 63) ||
+	if (!READ_ONCE(zstd_match_simd) || !n || n > 4096 || (n & 63) ||
 	    !in_task() || !may_use_simd())
 		return (size_t)-1;
 

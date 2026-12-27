@@ -51,6 +51,22 @@ static void __exit zstd_exit_basic_tables(void)
 module_exit(zstd_exit_basic_tables);
 #endif
 
+/* One sequence with a standard offset always uses all three basic tables. */
+bool ZSTD_setBasicTables(ZSTD_fseCTables_t *next)
+{
+	/* Match the release in zstd_init_basic_tables() before reading any table. */
+	if (!smp_load_acquire(&zstd_tables_ready))
+		return false;
+
+	ZSTD_memcpy(next->litlengthCTable, zstd_ll, sizeof(zstd_ll));
+	ZSTD_memcpy(next->offcodeCTable, zstd_of, sizeof(zstd_of));
+	ZSTD_memcpy(next->matchlengthCTable, zstd_ml, sizeof(zstd_ml));
+	next->litlength_repeatMode = FSE_repeat_none;
+	next->offcode_repeatMode = FSE_repeat_none;
+	next->matchlength_repeatMode = FSE_repeat_none;
+	return true;
+}
+
 static bool zstd_copy_basic_table(FSE_CTable *dst, size_t capacity,
 				  const S16 *norm, U32 log, U32 max)
 {

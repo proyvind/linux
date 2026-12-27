@@ -2697,6 +2697,20 @@ ZSTD_buildSequencesStatistics(
     stats.longOffsets = ZSTD_seqToCodes(seqStorePtr);
     assert(op <= oend);
     assert(nbSeq != 0); /* ZSTD_selectEncodingType() divides by nbSeq */
+	/*
+	 * With one symbol per alphabet the selector always picks set_basic
+	 * if the offset fits. Keep the ordinary path for large offsets and
+	 * callers that run before the shared tables are ready.
+	 */
+	if (nbSeq == 1 && ofCodeTable[0] <= DefaultMaxOff &&
+	    ZSTD_setBasicTables(nextEntropy)) {
+		stats.LLtype = set_basic;
+		stats.Offtype = set_basic;
+		stats.MLtype = set_basic;
+		stats.size = 0;
+		return stats;
+	}
+
     /* build CTable for Literal Lengths */
     {   unsigned max = MaxLL;
         size_t const mostFrequent = HIST_countFast_wksp(countWorkspace, &max, llCodeTable, nbSeq, entropyWorkspace, entropyWkspSize);   /* can't fail */

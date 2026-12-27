@@ -189,10 +189,10 @@ ZSTD_match4Found_branch(const BYTE* currentPtr, const BYTE* matchAddress, U32 ma
  */
 FORCE_INLINE_TEMPLATE
 ZSTD_ALLOW_POINTER_OVERFLOW_ATTR
-size_t ZSTD_compressBlock_fast_noDict_generic(
-        ZSTD_MatchState_t* ms, SeqStore_t* seqStore, U32 rep[ZSTD_REP_NUM],
-        void const* src, size_t srcSize,
-        U32 const mls, int useCmov)
+size_t ZSTD_compressBlock_fast_noDict_impl(
+	ZSTD_MatchState_t *ms, SeqStore_t *seqStore, U32 rep[ZSTD_REP_NUM],
+	const void *src, size_t srcSize,
+	U32 mls, int useCmov, int use_simd)
 {
     const ZSTD_compressionParameters* const cParams = &ms->cParams;
     U32* const hashTable = ms->hashTable;
@@ -393,7 +393,7 @@ _offset: /* Requires: ip0, idx */
 _match: /* Requires: ip0, match0, offcode */
 
     /* Count the forward length. */
-    mLength += ZSTD_countFast(ip0 + mLength, match0 + mLength, iend);
+    mLength += ZSTD_countSelected(ip0 + mLength, match0 + mLength, iend, use_simd);
 
     ZSTD_storeSeq(seqStore, (size_t)(ip0 - anchor), anchor, iend, offcode, mLength);
 
@@ -410,7 +410,8 @@ _match: /* Requires: ip0, match0, offcode */
         if (rep_offset2 > 0) { /* rep_offset2==0 means rep_offset2 is invalidated */
             while ( (ip0 <= ilimit) && (MEM_read32(ip0) == MEM_read32(ip0 - rep_offset2)) ) {
                 /* store sequence */
-		size_t const rLength = ZSTD_countFast(ip0+4, ip0+4-rep_offset2, iend) + 4;
+		size_t const rLength = ZSTD_countSelected(ip0 + 4, ip0 + 4 - rep_offset2,
+								     iend, use_simd) + 4;
                 { U32 const tmpOff = rep_offset2; rep_offset2 = rep_offset1; rep_offset1 = tmpOff; } /* swap rep_offset2 <=> rep_offset1 */
                 hashTable[ZSTD_hashPtr(ip0, hlog, mls)] = (U32)(ip0-base);
                 ip0 += rLength;
@@ -420,6 +421,16 @@ _match: /* Requires: ip0, match0, offcode */
     }   }   }
 
     goto _start;
+}
+
+FORCE_INLINE_TEMPLATE
+size_t ZSTD_compressBlock_fast_noDict_generic(
+	ZSTD_MatchState_t *ms, SeqStore_t *seqStore, U32 rep[ZSTD_REP_NUM],
+	const void *src, size_t srcSize,
+	U32 mls, int useCmov)
+{
+	return ZSTD_compressBlock_fast_noDict_impl(ms, seqStore, rep, src,
+						    srcSize, mls, useCmov, 0);
 }
 
 #define ZSTD_GEN_FAST_FN(dictMode, mml, cmov)                                                       \
@@ -448,6 +459,17 @@ size_t ZSTD_compressBlock_fast(
     /* use cmov when "candidate in range" branch is likely unpredictable */
     int const useCmov = ms->cParams.windowLog < 19;
     assert(ms->dictMatchState == NULL);
+#ifdef CONFIG_ZSTD_X86_SIMD
+	/* Specialize the two 4 KiB fast policies once per block. */
+	if (srcSize == 4096 && useCmov && READ_ONCE(zstd_match_simd)) {
+		if (mml == 4)
+			return ZSTD_compressBlock_fast_noDict_impl(ms, seqStore, rep,
+								   src, 4096, 4, 1, 1);
+		if (mml == 5)
+			return ZSTD_compressBlock_fast_noDict_impl(ms, seqStore, rep,
+								   src, 4096, 5, 1, 1);
+	}
+#endif
     if (useCmov) {
         switch(mml)
         {
