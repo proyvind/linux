@@ -460,14 +460,14 @@ size_t ZSTD_compressBlock_fast(
     int const useCmov = ms->cParams.windowLog < 19;
     assert(ms->dictMatchState == NULL);
 #ifdef CONFIG_ZSTD_X86_SIMD
-	/* Specialize the two 4 KiB fast policies once per block. */
-	if (srcSize == 4096 && useCmov && READ_ONCE(zstd_match_simd)) {
+	/* Specialize the two fast policies once per block. */
+	if (srcSize >= 4096 && srcSize <= 131072 && useCmov && READ_ONCE(zstd_match_simd)) {
 		if (mml == 4)
 			return ZSTD_compressBlock_fast_noDict_impl(ms, seqStore, rep,
-								   src, 4096, 4, 1, 1);
+								   src, srcSize, 4, 1, 1);
 		if (mml == 5)
 			return ZSTD_compressBlock_fast_noDict_impl(ms, seqStore, rep,
-								   src, 4096, 5, 1, 1);
+								   src, srcSize, 5, 1, 1);
 	}
 #endif
     if (useCmov) {

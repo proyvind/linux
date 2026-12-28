@@ -23,11 +23,17 @@ ZSTD_countLong(const u8 *a, const u8 *b, const u8 *end)
 		return prefix;
 
 	n = (len - prefix) & ~(size_t)63;
-	vector = zstd_match_x86(a + prefix, b + prefix, n);
-	if (vector != (size_t)-1) {
-		if (vector != n)
+	/* Bound each kernel FPU section independently of block size. */
+	while (n) {
+		size_t chunk = n > 4096 ? 4096 : n;
+
+		vector = zstd_match_x86(a + prefix, b + prefix, chunk);
+		if (vector == (size_t)-1)
+			break;
+		if (vector != chunk)
 			return prefix + vector;
-		prefix += n;
+		prefix += chunk;
+		n -= chunk;
 	}
 	if (prefix == len)
 		return prefix;
@@ -47,7 +53,7 @@ FORCE_INLINE_TEMPLATE size_t ZSTD_countFast(const u8 *a, const u8 *b, const u8 *
 			return ZSTD_NbCommonBytes(diff);
 
 		/* A probe can rule out long runs but never proves equality. */
-		if (UNLIKELY(len >= 1536 && len <= 4096 &&
+		if (UNLIKELY(len >= 1536 && len <= 131072 &&
 			     MEM_readST(a + 1024) == MEM_readST(b + 1024)))
 			return ZSTD_countLong(a, b, end);
 		return sizeof(size_t) + ZSTD_count(a + sizeof(size_t), b + sizeof(size_t), end);

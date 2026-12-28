@@ -592,6 +592,16 @@ size_t ZSTD_compressBlock_doubleFast(
 								 src, 4096, 4, 0);
 	}
 
+#ifdef CONFIG_ZSTD_X86_SIMD
+	if (srcSize >= 4096 && srcSize <= 131072 && READ_ONCE(zstd_match_simd)) {
+		if (mls == 4)
+			return ZSTD_compressBlock_doubleFast_noDict_impl(ms, seqStore, rep,
+								 src, srcSize, 4, 1);
+		if (mls == 5)
+			return ZSTD_compressBlock_doubleFast_noDict_impl(ms, seqStore, rep,
+								 src, srcSize, 5, 1);
+	}
+#endif
     switch(mls)
     {
     default: /* includes case 3 */
