@@ -6,6 +6,13 @@
  */
 
 #include <asm/fpu/api.h>
+#include <linux/moduleparam.h>
+
+/* Benchmark XTS independently of the CPU-wide YMM preference. */
+static bool xts_allow_zmm __ro_after_init;
+module_param(xts_allow_zmm, bool, 0444);
+MODULE_PARM_DESC(xts_allow_zmm, "Allow VAES-512 for XTS on YMM-preferred CPUs");
+static __ro_after_init DEFINE_STATIC_KEY_FALSE(xts_vaes512);
 
 static __ro_after_init DEFINE_STATIC_KEY_FALSE(have_aesni);
 static __ro_after_init DEFINE_STATIC_KEY_FALSE(have_aesni_avx);
@@ -346,7 +353,7 @@ aes_xts_crypt_x86(u8 *dst, const u8 *src, size_t len, u8 tweak[AES_BLOCK_SIZE],
 
 	kernel_fpu_begin();
 	if (IS_ENABLED(CONFIG_X86_64) &&
-	    static_branch_likely(&have_vaes_avx512)) {
+	    static_branch_likely(&xts_vaes512)) {
 		if (!cont)
 			aes_xts_encrypt_iv(&key->tweak_key, tweak);
 		if (enc)
@@ -433,8 +440,11 @@ static void aes_mod_init_arch(void)
 
 	if (!boot_cpu_has(X86_FEATURE_AVX512BW) ||
 	    !boot_cpu_has(X86_FEATURE_AVX512VL) ||
-	    !boot_cpu_has(X86_FEATURE_BMI2) ||
-	    boot_cpu_has(X86_FEATURE_PREFER_YMM))
+	    !boot_cpu_has(X86_FEATURE_BMI2))
+		return;
+	if (xts_allow_zmm || !boot_cpu_has(X86_FEATURE_PREFER_YMM))
+		static_branch_enable(&xts_vaes512);
+	if (boot_cpu_has(X86_FEATURE_PREFER_YMM))
 		return;
 	static_branch_enable(&have_vaes_avx512);
 }
