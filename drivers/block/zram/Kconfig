@@ -126,6 +126,14 @@ config ZRAM_TRACK_ENTRY_ACTIME
 	  entry (page), which can be used for a more fine grained IDLE
 	  pages writeback.
 
+config ZRAM_COLD_PACK
+	bool "Experimental grouping of cold zstd pages"
+	depends on ZRAM_BACKEND_ZSTD && ZRAM_TRACK_ENTRY_ACTIME && PAGE_SIZE_4KB
+	help
+	  Allow opt-in grouping of adjacent inactive pages into independent
+	  Zstd frames via cold_pack_seconds. Disabled at runtime by default.
+	  Incompatible with backing devices and compression dictionaries.
+
 config ZRAM_MEMORY_TRACKING
 	bool "Track zRam block status"
 	depends on ZRAM && DEBUG_FS

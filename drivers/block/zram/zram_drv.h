@@ -55,6 +55,9 @@ enum zram_pageflags {
 	ZRAM_COMP_PRIORITY_BIT1, /* First bit of comp priority index */
 	ZRAM_COMP_PRIORITY_BIT2, /* Second bit of comp priority index */
 
+#ifdef CONFIG_ZRAM_COLD_PACK
+	ZRAM_COLD,	/* Handle points to a shared cold_group */
+#endif
 	__NR_ZRAM_PAGEFLAGS,
 };
 
@@ -119,6 +122,9 @@ struct zram_stats {
 #endif
 
 struct zram {
+#ifdef CONFIG_ZRAM_COLD_PACK
+	struct zram_cold *cold;
+#endif
 	struct zram_table_entry *table;
 	struct lockdep_map table_lock_map;
 	struct lock_class_key table_lock_key;

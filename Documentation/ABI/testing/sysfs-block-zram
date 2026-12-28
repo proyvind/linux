@@ -164,3 +164,32 @@ Contact:	Sergey Senozhatsky <senozhatsky@chromium.org>
 Description:
 		The writeback_batch_size device attribute sets the maximum
 		number of in-flight writeback operations.
+
+What:		/sys/block/zram<id>/cold_pack_seconds
+Date:		December 2026
+Contact:	linux-block@vger.kernel.org
+Description:
+		Experimental, requires CONFIG_ZRAM_COLD_PACK and an initialized
+		4 KiB zstd device without a backing device or dictionary.
+		Zero (default) stops packing. A positive integer N starts a
+		bounded scan once per second. Groups of 4, 8 or 16 adjacent
+		inactive primary pages qualify at N, 2N or 4N seconds. Each
+		group must fit in one 4 KiB object and save at least one eighth
+		of the previous payload after a metadata and rounding allowance.
+		No grouping is guaranteed. Same-filled and huge pages are skipped.
+
+		Reading one member decompresses the entire group. A write
+		replaces just that member with an ordinary page. Discard drops
+		one reference. The compressed object remains until its last
+		member is gone. Disabling scans keeps existing groups readable
+		and retains per-device workspaces until reset. These workspaces
+		and group descriptors are outside the zsmalloc pool limit.
+		Use a test device before enabling this on a swap workload.
+
+What:		/sys/block/zram<id>/cold_pack_stat
+Date:		December 2026
+Contact:	linux-block@vger.kernel.org
+Description:
+		Three decimal counters: live groups, live member pages and
+		successful grouped reads since reset. The compressed payload
+		of each live group counts once towards compr_data_size.

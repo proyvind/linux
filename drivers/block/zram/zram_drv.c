@@ -58,6 +58,10 @@ static size_t huge_class_size;
 static const struct block_device_operations zram_devops;
 
 static void slot_free(struct zram *zram, unsigned long index);
+#ifdef CONFIG_ZRAM_COLD_PACK
+static void cold_put(struct zram *zram, unsigned long handle);
+static int cold_read(struct zram *zram, struct page *page, unsigned long index);
+#endif
 
 /*
  * entry locking rules:
@@ -2070,6 +2074,13 @@ static void slot_free(struct zram *zram, unsigned long index)
 	if (!handle)
 		return;
 
+#ifdef CONFIG_ZRAM_COLD_PACK
+	if (test_slot_flag(zram, index, ZRAM_COLD)) {
+		clear_slot_flag(zram, index, ZRAM_COLD);
+		cold_put(zram, handle);
+		goto out;
+	}
+#endif
 	zs_free(zram->mem_pool, handle);
 
 	atomic64_sub(get_slot_size(zram, index),
@@ -2175,11 +2186,19 @@ static int read_from_zspool(struct zram *zram, struct page *page,
 	    !get_slot_handle(zram, index))
 		return read_same_filled_page(zram, page, index);
 
+#ifdef CONFIG_ZRAM_COLD_PACK
+	if (test_slot_flag(zram, index, ZRAM_COLD))
+		return cold_read(zram, page, index);
+#endif
 	if (!test_slot_flag(zram, index, ZRAM_HUGE))
 		return read_compressed_page(zram, page, index);
 	else
 		return read_incompressible_page(zram, page, index);
 }
+
+#ifdef CONFIG_ZRAM_COLD_PACK
+#include "zram_cold.h"
+#endif
 
 static int zram_read_page(struct zram *zram, struct page *page,
 			  unsigned long index, struct bio *parent)
@@ -2427,6 +2446,10 @@ static void scan_slots_for_recompress(struct zram *zram, u32 mode, u32 prio,
 		    test_slot_flag(zram, index, ZRAM_INCOMPRESSIBLE))
 			goto next;
 
+#ifdef CONFIG_ZRAM_COLD_PACK
+		if (test_slot_flag(zram, index, ZRAM_COLD))
+			goto next;
+#endif
 		/* Already compressed with same or higher priority */
 		if (get_slot_comp_priority(zram, index) >= prio)
 			goto next;
@@ -2876,7 +2899,15 @@ static void zram_reset_device(struct zram *zram)
 	part_stat_set_all(zram->disk->part0, 0);
 
 	/* I/O operation under all of CPU are done so let's free */
+#ifdef CONFIG_ZRAM_COLD_PACK
+	if (zram->cold)
+		cancel_delayed_work_sync(&zram->cold->work);
+#endif
 	zram_meta_free(zram, zram->disksize);
+#ifdef CONFIG_ZRAM_COLD_PACK
+	cold_destroy(zram->cold);
+	zram->cold = NULL;
+#endif
 	zram->disksize = 0;
 	zram_destroy_comps(zram);
 	memset(&zram->stats, 0, sizeof(zram->stats));
@@ -3031,6 +3062,10 @@ static struct attribute *zram_disk_attrs[] = {
 	&dev_attr_mem_limit.attr,
 	&dev_attr_mem_used_max.attr,
 	&dev_attr_idle.attr,
+#ifdef CONFIG_ZRAM_COLD_PACK
+	&dev_attr_cold_pack_seconds.attr,
+	&dev_attr_cold_pack_stat.attr,
+#endif
 	&dev_attr_comp_algorithm.attr,
 #ifdef CONFIG_ZRAM_WRITEBACK
 	&dev_attr_bd_stat.attr,
