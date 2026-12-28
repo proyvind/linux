@@ -82,6 +82,7 @@ struct dm_crypt_io {
 	struct bio *base_bio;
 	u8 *integrity_metadata;
 	bool integrity_metadata_from_pool:1;
+	bool inline_write:1;
 
 	struct work_struct work;
 
@@ -273,6 +274,10 @@ MODULE_PARM_DESC(max_read_size, "Maximum size of a read request");
 static unsigned int max_write_size = 0;
 module_param(max_write_size, uint, 0644);
 MODULE_PARM_DESC(max_write_size, "Maximum size of a write request");
+static unsigned int write_inline_bytes = 0;
+module_param(write_inline_bytes, uint, 0644);
+MODULE_PARM_DESC(write_inline_bytes,
+		 "Experimental: max write BIO bytes to encrypt/submit inline (0=off)");
 
 static unsigned get_max_request_sectors(struct dm_target *ti, struct bio *bio, bool no_split)
 {
@@ -1745,6 +1750,7 @@ static void crypt_io_init(struct dm_crypt_io *io, struct crypt_config *cc,
 	io->ctx.r.req = NULL;
 	io->integrity_metadata = NULL;
 	io->integrity_metadata_from_pool = false;
+	io->inline_write = false;
 	atomic_set(&io->io_pending, 0);
 }
 
@@ -1984,7 +1990,8 @@ static void kcryptd_crypt_write_io_submit(struct dm_crypt_io *io, int async)
 
 	if (likely(!async) &&
 	    (test_bit(DM_CRYPT_NO_OFFLOAD, &cc->flags) ||
-	     test_bit(DM_CRYPT_NO_WRITE_WORKQUEUE, &cc->flags))) {
+	     test_bit(DM_CRYPT_NO_WRITE_WORKQUEUE, &cc->flags) ||
+	     io->inline_write)) {
 		dm_submit_bio_remap(io->base_bio, clone);
 		return;
 	}
@@ -2087,7 +2094,8 @@ static void kcryptd_crypt_write_convert(struct dm_crypt_io *io)
 
 	crypt_inc_pending(io);
 	r = crypt_convert(cc, ctx,
-			  test_bit(DM_CRYPT_NO_WRITE_WORKQUEUE, &cc->flags), true);
+			  test_bit(DM_CRYPT_NO_WRITE_WORKQUEUE, &cc->flags) ||
+			  io->inline_write, true);
 	/*
 	 * Crypto API backlogged the request, because its queue was full
 	 * and we're in softirq context, so continue from a workqueue
@@ -2248,12 +2256,33 @@ static void kcryptd_crypt(struct work_struct *work)
 		kcryptd_crypt_write_convert(io);
 }
 
+static bool kcryptd_should_inline_write(struct dm_crypt_io *io)
+{
+	unsigned int max_bytes = READ_ONCE(write_inline_bytes);
+
+	if (!max_bytes)
+		return false;
+	if (bio_op(io->base_bio) != REQ_OP_WRITE)
+		return false;
+	return io->base_bio->bi_iter.bi_size > 0 &&
+	       io->base_bio->bi_iter.bi_size <= max_bytes;
+}
+
 static void kcryptd_queue_crypt(struct dm_crypt_io *io)
 {
 	struct crypt_config *cc = io->cc;
+	bool no_workqueue = false;
 
-	if ((bio_data_dir(io->base_bio) == READ && test_bit(DM_CRYPT_NO_READ_WORKQUEUE, &cc->flags)) ||
-	    (bio_data_dir(io->base_bio) == WRITE && test_bit(DM_CRYPT_NO_WRITE_WORKQUEUE, &cc->flags))) {
+	if (bio_data_dir(io->base_bio) == READ) {
+		no_workqueue = test_bit(DM_CRYPT_NO_READ_WORKQUEUE, &cc->flags);
+	} else if (test_bit(DM_CRYPT_NO_WRITE_WORKQUEUE, &cc->flags)) {
+		no_workqueue = true;
+	} else if (kcryptd_should_inline_write(io)) {
+		io->inline_write = true;
+		no_workqueue = true;
+	}
+
+	if (no_workqueue) {
 		/*
 		 * in_hardirq(): Crypto API's skcipher_walk_first() refuses to work in hard IRQ context.
 		 * irqs_disabled(): the kernel may run some IO completion from the idle thread, but
