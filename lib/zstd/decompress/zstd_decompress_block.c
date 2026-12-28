@@ -944,6 +944,27 @@ size_t ZSTD_execSequenceEnd(BYTE* op,
         match = prefixStart;
         }
     }
+    /* The bounds and dictionary checks above also cover long final runs.
+     * A one-byte offset repeats exactly the last byte of the prefix.
+     * For larger offsets double the initialized region without overlap.
+     */
+    if (sequence.matchLength >= 512 && match < op) {
+        size_t available = (size_t)(op - match);
+        size_t left = sequence.matchLength;
+
+        if (available == 1) {
+            ZSTD_memset(op, *match, left);
+            return sequenceLength;
+        }
+        while (left > available) {
+            ZSTD_memcpy(op, match, available);
+            op += available;
+            left -= available;
+            available *= 2;
+        }
+        ZSTD_memcpy(op, match, left);
+        return sequenceLength;
+    }
     ZSTD_safecopy(op, oend_w, match, sequence.matchLength, ZSTD_overlap_src_before_dst);
     return sequenceLength;
 }
